@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ultimate Football</title>
+<meta name="claude:search" content="A playable 2D football (soccer) game. Draw a line from the ball to pass, cross or shoot in full 11 v 11 matches, with a club career, knockout tournament, challenges, training drills and penalty shootouts. Tilted green pitch with animated players, crowd and stadium sound, for touch or mouse. A swipe-to-play arcade sports game in the spirit of Soccer Superstar.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#062a20">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+<canvas id="pitch" aria-label="Football pitch"></canvas>
+<div id="hud">
+  <div id="bug"><i id="h-chip"></i><b id="h-name">HOM</b><strong id="score">0 - 0</strong><b id="a-name">AWY</b><i id="a-chip"></i><span id="clock">0'</span></div>
+  <div id="drill"></div>
+  <div id="pips"></div>
+  <button id="b-pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+  <div id="call" role="status"></div>
+  <div id="hint"></div>
+  <div id="atk"><button id="b-loft" class="act"><svg viewBox="0 0 24 24"><path d="M3 19c3-12 13-14 17-6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M22 17l-6-3 5-4z"/></svg><b>Auto</b></button></div>
+  <div id="def" hidden>
+    <button id="b-switch" class="act sm"><b>Switch</b></button>
+    <button id="b-slide" class="act"><b>Slide</b></button>
+    <button id="b-tackle" class="act big"><b>Tackle</b></button>
+  </div>
+  <div id="rep" hidden>Replay <small>tap to skip</small></div>
+</div>
+<div id="banner"></div>
+<div id="ui"></div>
+<div id="dlg" hidden></div>
+<div id="toast" role="status"></div>
+<div id="wipe"><i></i><i></i></div>
+<script src="js/data.js"></script>
+<script src="js/match.js"></script>
+<script src="js/save.js"></script>
+<script src="js/career.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/render.js"></script>
+<script src="js/modes.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
