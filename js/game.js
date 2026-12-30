@@ -23,12 +23,14 @@ const Game = {
   },
   start(cfg) {
     this.cfg = cfg; const s = Save.d.settings, st = UF.STADIUMS.find(x => x.id === cfg.stadium) || UF.STADIUMS[0], c = cfg.ctl ? cfg.ctl() : null;
-    this.ctl = c; this.done = false;
-    this.m = new Match({ teams: cfg.teams, tactics: cfg.tactics, user: 0, difficulty: cfg.diff ?? s.difficulty, length: cfg.length || s.length, offsides: s.offside, drill: !!cfg.drill, startMinute: cfg.min, score: cfg.score, goalHold: 1e9 });
-    this.st = st; this.R.setStadium(st, this.m.teams[0].kit, this.m.teams[1].kit); this.caps();
+    this.ctl = c; this.done = false; $('#call').className = '';
+    let wx = cfg.weather && cfg.weather !== 'auto' ? cfg.weather : st.light === 'rain' ? 'rain' : UF.pick(['clear', 'clear', 'clear', 'clear', 'clear', 'rain', 'snow', 'wind']); if (cfg.kind === 'drill' || cfg.kind === 'challenge') wx = st.light === 'rain' ? 'rain' : 'clear'; const wind = wx === 'wind' ? (Math.random() < .5 ? -1 : 1) * (4 + Math.floor(Math.random() * 5)) : 0;
+    this.m = new Match({ teams: cfg.teams, tactics: cfg.tactics, user: 0, difficulty: cfg.diff ?? s.difficulty, length: cfg.length || s.length, offsides: s.offside, drill: !!cfg.drill, startMinute: cfg.min, score: cfg.score, goalHold: 1e9, weather: wx, wind, celeb: Save.d.celeb });
+    this.R.windDir = Math.sign(wind); this.R.ballSkin = Save.d.ball; $('#wind').hidden = !wind; $('#wind b').textContent = Math.abs(wind); $('#wind svg').style.transform = wind < 0 ? 'scaleX(-1)' : ''; this.commT = 0; this.feed = []; this.streak = 0; this.said = 0;
+    this.st = st; this.R.setStadium(st, this.m.teams[0].kit, this.m.teams[1].kit, wx); this.caps();
     this.state = 'play'; this.replay = null; this.draw = null; this.loft = 'auto'; this.rec = []; this.focus = 0; this.finger = null; this.ts = 1; this.R.net = null; this.R.bits = [];
     document.body.classList.add('live'); $('#pips').innerHTML = ''; $('#drill').textContent = ''; $('#hint').className = ''; $('#banner').className = '';
-    const [h, a] = this.m.teams; $('#bug').hidden = !!cfg.drill && !cfg.shoot;
+    const [h, a] = this.m.teams; $('#bug').hidden = !!cfg.drill && !cfg.shoot && !cfg.bug;
     $('#h-name').textContent = h.info.short; $('#a-name').textContent = a.info.short; for (const [k, t] of [['#h-chip', h], ['#a-chip', a]]) { $(k).style.background = `linear-gradient(135deg,${t.kit.a} 55%,${t.kit.b} 55%)`; }
     this.setLoft('auto'); this.hudT = 0; Sound.init(); Sound.crowd(.25 + .25 * st.fill); this.wipe();
     if (c) c.init(this.m, this); else { this.m.start(0); if (!Save.d.seen.how) { Save.d.seen.how = 1; Save.put(); } this.hint('Draw a line from the ball to a team-mate'); this.tips = 0; }
@@ -49,13 +51,14 @@ const Game = {
       else if (m.aerial) want = .05; else if (this.focus > 0) { this.focus -= dt; want = s === 'real' ? 1 : .42; }
       this.ts += (want - this.ts) * Math.min(1, dt * 16); if (want < this.ts && this.draw) this.ts = Math.max(want, this.ts * .8);
       if (m.aerial && !this.draw) { m.aerial.t -= dt; if (m.aerial.t <= 0) m.aerialTimeout(); }
+      if (this.ctl?.freeze > 0 && !this.draw) this.ts = 0;
       this.keyMove(); if (m.phase !== 'play') m.finger = null; else m.finger = this.finger ? this.R.ground(this.finger.x, this.finger.y) : this.keyF;
     } else this.ts = 1;
     if (live) {
       let sim = dt * this.ts; const total = sim;
       while (sim > 1e-6) { const h = Math.min(sim, 1 / 60); m.step(h); sim -= h; if (this.state !== 'play' && this.state !== 'demo') break; }
       this.events(m.drain()); if (this.m !== m) return;
-      if (this.state === 'play') { m.aiSubs(); if (this.ctl) this.ctl.tick(dt, total); if (this.state !== 'play') return; }
+      if (this.state === 'play') { m.aiSubs(); this.chat(); if (this.ctl) this.ctl.tick(dt, total); if (this.state !== 'play') return; }
       this.record(total);
       if (this.draw && !m.canDraw()) this.draw = null;
       if (this.state === 'play' && m.phase === 'goal' && !this.ctl?.fin && m.goalT > 3.4) { if (Save.d.settings.replay && this.rec.length > 60) this.startReplay(); else this.wipe(() => m.skipGoal()); }
@@ -204,6 +207,12 @@ const Game = {
   banner(t, sub = '', good = true) { const b = $('#banner'); b.className = ''; void b.offsetWidth; b.innerHTML = '<strong></strong><span></span>'; b.firstChild.textContent = t; b.lastChild.textContent = sub; b.className = 'on ' + (good ? 'good' : 'bad'); },
   float(s, p) { (this.floats = this.floats || []).push({ s, x: p.x, y: p.y, t: 1 }); },
 
+  // Commentary line, falling back to a short call when commentary is off.
+  say(k, v, short, cls) { const on = Save.d.settings.comm, t = on ? Comm.line(k, v) : short; if (!t) return; this.commT = this.R.time; this.call(t, cls); if (on) this.feed.push([this.m.minute(), t]); },
+  chat() { // quieter moments between events
+    const m = this.m; if (this.ctl && !(this.ctl instanceof Challenge) || !Save.d.settings.comm || m.phase !== 'play') return;
+    if (m.min > 80 && this.said < 1) { this.said = 1; this.say(m.score[0] === m.score[1] ? 'level' : 'end10'); }
+  },
   events(list) {
     const live = this.state === 'play', m = this.m, R = this.R;
     for (const e of list) {
@@ -212,19 +221,23 @@ const Game = {
       if (!live) { if (e.type === 'half') m.resumeHalf(); if (e.type === 'full') setTimeout(() => this.state === 'demo' && this.demo(), 1500); continue; }
       const nm = p => p ? p.d.name.split(' ').pop() : '';
       switch (e.type) {
-        case 'kick': { const i = e.info; Sound.kick(i.kind === 'shot' ? .6 + i.power * .4 : .15 + i.power * .3); if (i.kind === 'shot') { R.turfBits(i.from.x, i.from.y); if (Save.d.settings.shake && !R.reduced) R.shake = .12 + i.power * .3; this.R.cheer = .5; } if (i.team === 0 && i.kind !== 'shot' && Save.d.settings.hints && this.tips === 0 && !this.ctl) { this.tips = 1; setTimeout(() => this.m === m && this.hint('Hold the pitch to dribble. Tap the ball for a skill'), 5500); setTimeout(() => this.m === m && this.hint('Near goal? Draw your line into the net to shoot'), 14000); } break; }
-        case 'receive': Sound.touch(); if (e.p.tm.i === 0 && !e.p.gk) { this.focus = .75; } if (e.inter) this.call(nm(e.p) + (e.p.tm.i ? ' cuts it out' : ' wins it back'), e.p.tm.i ? 'bad' : 'good'); break;
-        case 'goal': { this.hint(''); const mine = e.team === 0; mine ? Sound.roar(1.2) : Sound.groan(); if (!(this.ctl instanceof Shootout || this.ctl instanceof Drill)) { this.banner(mine ? 'Goal!' : 'Goal against', e.own ? 'Own goal, ' + nm(e.p) : `${e.p?.d.name || ''} ${m.minute()}'${e.as ? ' · assist ' + nm({ d: e.as.d }) : ''}`, mine); if (mine) { R.confetti([m.teams[0].kit.a, m.teams[0].kit.b, '#fff', SUN]); if (Save.d.settings.shake && navigator.vibrate) try { navigator.vibrate([40, 40, 90]); } catch (x) {} this.goalFeats(e); } } break; }
-        case 'post': Sound.post(); Sound.ooh(); this.call(e.bar ? 'Off the bar!' : 'Off the post!'); if (!R.reduced) R.shake = .3; break;
-        case 'save': Sound.gloves(); if (e.info && e.info.kind === 'shot') { Sound.ooh(); this.call(e.caught ? nm(e.p) + ' holds it' : 'What a save, ' + nm(e.p), e.p.tm.i ? 'bad' : 'good'); } break;
-        case 'miss': Sound.ooh(); this.call(e.close ? 'So close!' : 'Off target'); break;
-        case 'block': Sound.tackle(); this.call('Blocked'); break;
-        case 'tackle': Sound.tackle(); R.turfBits(e.c.x, e.c.y); this.call(nm(e.p) + (e.slide ? ' slides in cleanly' : ' wins the ball'), e.p.tm.i ? 'bad' : 'good'); break;
+        case 'kick': { const i = e.info; Sound.kick(i.kind === 'shot' ? .6 + i.power * .4 : .15 + i.power * .3); if (i.kind === 'shot') { R.turfBits(i.from.x, i.from.y); if (Save.d.settings.shake && !R.reduced) R.shake = .12 + i.power * .3; this.R.cheer = .5; if (!i.set && !i.header) this.say('shot', { p: i.by.d.name.split(' ').pop() }, ''); else if (i.set === 'freekick') this.say('fk', { p: i.by.d.name.split(' ').pop() }, ''); } if (i.team === 0 && i.kind !== 'shot' && Save.d.settings.hints && this.tips === 0 && !this.ctl) { this.tips = 1; setTimeout(() => this.m === m && this.hint('Hold the pitch to dribble. Tap the ball for a skill'), 5500); setTimeout(() => this.m === m && this.hint('Near goal? Draw your line into the net to shoot'), 14000); } break; }
+        case 'receive': Sound.touch(); if (e.p.tm.i === 0 && !e.p.gk) { this.focus = .75; } if (e.inter) { this.streak = 0; this.say('cut', { p: nm(e.p) }, nm(e.p) + (e.p.tm.i ? ' cuts it out' : ' wins it back'), e.p.tm.i ? 'bad' : 'good'); }
+          else if (e.same && e.k) { this.streak = this.sT === e.p.tm.i ? this.streak + 1 : 1; this.sT = e.p.tm.i; const quiet = R.time - this.commT > 2.5; if (e.k.label === 'Through ball' && Math.abs(e.p.y) > 18 && e.p.y * e.p.tm.dir > 0 && quiet) this.say('through', { p: nm(e.p) }, ''); else if (this.streak === 6 && quiet) this.say('flow', { t: e.p.tm.info.name }, ''); }
+          break;
+        case 'goal': { this.hint(''); const mine = e.team === 0; mine ? Sound.roar(1.2) : Sound.groan(); if (!(this.ctl instanceof Shootout || this.ctl instanceof Drill)) { this.banner(mine ? 'Goal!' : 'Goal against', e.own ? 'Own goal, ' + nm(e.p) : `${e.p?.d.name || ''} ${m.minute()}'${e.as ? ' · assist ' + nm({ d: e.as.d }) : ''}`, mine); if (mine) { R.confetti([m.teams[0].kit.a, m.teams[0].kit.b, '#fff', SUN]); if (Save.d.settings.shake && navigator.vibrate) try { navigator.vibrate([40, 40, 90]); } catch (x) {} this.goalFeats(e); }
+          if (!e.own && e.p) { const k = e.info || {}, v = { p: nm(e.p), t: m.teams[e.team].info.name }; setTimeout(() => this.m === m && this.say(!mine ? 'against' : m.min > 85 ? 'late' : k.header ? 'head' : k.set === 'pen' ? 'penGoal' : k.dist > 25 ? 'long' : k.curve > 2 ? 'curl' : 'goal', v, '', mine ? 'good' : 'bad'), 1900); } } break; }
+        case 'bounce': R.splash(m.ball.x, m.ball.y); break;
+        case 'post': Sound.post(); Sound.ooh(); this.say('bar', {}, e.bar ? 'Off the bar!' : 'Off the post!'); if (!R.reduced) R.shake = .3; break;
+        case 'save': Sound.gloves(); if (e.info && e.info.kind === 'shot') { Sound.ooh(); this.say(e.caught ? 'hold' : 'save', { p: nm(e.p) }, e.caught ? nm(e.p) + ' holds it' : 'What a save, ' + nm(e.p), e.p.tm.i ? 'bad' : 'good'); } break;
+        case 'miss': Sound.ooh(); this.say(e.close ? 'close' : 'wide', { p: nm(e.info.by) }, e.close ? 'So close!' : 'Off target'); break;
+        case 'block': Sound.tackle(); this.say('block', { p: nm(e.p) }, 'Blocked'); break;
+        case 'tackle': Sound.tackle(); R.turfBits(e.c.x, e.c.y); this.streak = 0; this.say(e.slide ? 'slide' : 'tackle', { p: nm(e.p), q: nm(e.c) }, nm(e.p) + (e.slide ? ' slides in cleanly' : ' wins the ball'), e.p.tm.i ? 'bad' : 'good'); break;
         case 'slide': Sound.slide(); R.turfBits(e.p.x, e.p.y); break;
-        case 'skill': if (e.ok) { this.call('Skill!', 'good'); Sound.ooh(); } break;
+        case 'skill': if (e.ok) { this.say(e.foe || e.move === 'step' || e.move === 'spin' ? e.move : 'spin', { p: nm(e.p), q: nm(e.foe) }, { step: 'Step-over!', spin: 'Roulette!', nutmeg: 'Nutmeg!', elastic: 'Elastico!', rainbow: 'Rainbow flick!' }[e.move], 'good'); Sound.ooh(); } break;
         case 'aerial': this.hint(''); this.call('Header! Draw at goal', 'good'); break;
-        case 'offside': Sound.whistle(1); this.call('Offside'); break;
-        case 'foul': Sound.whistle(1); this.call((e.pen ? 'Penalty! ' : 'Foul by ') + (e.pen ? '' : nm(e.p)), e.card ? (e.card === 'yellow' ? 'yel' : 'red') : ''); if (e.card) setTimeout(() => this.call((e.card === 'yellow' ? 'Yellow card: ' : e.card === 'second' ? 'Second yellow, off goes ' : 'Red card: ') + nm(e.p), e.card === 'yellow' ? 'yel' : 'red'), 700); break;
+        case 'offside': Sound.whistle(1); this.say('off', { p: nm(e.p) }, 'Offside'); break;
+        case 'foul': Sound.whistle(1); this.say(e.pen ? 'pen' : 'foul', { p: nm(e.p), q: nm(e.c) }, e.pen ? 'Penalty!' : 'Foul by ' + nm(e.p)); if (e.card) setTimeout(() => this.call((e.card === 'yellow' ? 'Yellow card: ' : e.card === 'second' ? 'Second yellow, off goes ' : 'Red card: ') + nm(e.p), e.card === 'yellow' ? 'yel' : 'red'), 1300); break;
         case 'setpiece': this.finger = null; if (e.kind === 'goalkick' || e.kind === 'throw' || e.kind === 'corner') { if (e.kind !== 'throw') Sound.whistle(2); setTimeout(() => this.m === m && m.phase !== 'goal' && this.call({ goalkick: 'Goal kick', throw: 'Throw-in', corner: 'Corner' }[e.kind]), 500); } this.wipeSet = setTimeout(() => { if (this.m === m) this.wipe(); }, 330); break;
         case 'ready': this.aim(0); R.snap(); if (e.team === 0 && !this.ctl?.hud && !(this.ctl instanceof Drill)) { const t = { corner: 'Draw your corner into the box', freekick: 'Draw a curve round the wall, or pass', pen: 'Draw a line into the goal', throw: 'Draw your throw', goalkick: 'Draw your goal kick' }[e.kind]; if (t) this.hint(t); } else if (e.kind === 'pen' && !this.ctl?.hud) this.hint('Swipe to dive when they strike'); break;
         case 'kickoff': Sound.whistle(1); break;
@@ -234,5 +247,5 @@ const Game = {
       }
     }
   },
-  goalFeats(e) { if (e.own || !e.info || this.m.drill) return; const k = e.info; Save.d.tot.goals++; Achieve.give('first'); if (k.header) Achieve.give('head'); if (k.dist > 25) Achieve.give('long'); if (k.curve >= 2.2 && k.kind === 'shot') Achieve.give('curl'); if (this.m.min >= 85) Achieve.give('late'); if (e.p.ms.goals >= 3) Achieve.give('hat'); (this.feat = this.feat || []).push({ m: this.m, id: e.p.d.id, header: k.header, long: k.dist > 18 }); }
+  goalFeats(e) { if (e.own || !e.info || this.m.drill) return; const k = e.info; Save.d.tot.goals++; Achieve.give('first'); if (k.header) Achieve.give('head'); if (this.m.weather === 'snow') Achieve.give('snow'); if (k.dist > 25) Achieve.give('long'); if (k.curve >= 2.2 && k.kind === 'shot') Achieve.give('curl'); if (this.m.min >= 85) Achieve.give('late'); if (e.p.ms.goals >= 3) Achieve.give('hat'); (this.feat = this.feat || []).push({ m: this.m, id: e.p.d.id, header: k.header, long: k.dist > 18 }); }
 };

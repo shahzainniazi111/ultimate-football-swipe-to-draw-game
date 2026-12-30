@@ -16,14 +16,16 @@ class Renderer {
   baseScale() { return Math.max(11.5, Math.min(this.W / 27, this.H / 34)); }
 
   // ── Stadium art
-  setStadium(st, kitA, kitB) {
-    this.st = st; const T = 10, w = 104, h = 125, t = document.createElement('canvas'); t.width = w * T; t.height = h * T; this.texS = T;
+  setStadium(st, kitA, kitB, wx = 'clear') {
+    this.st = st; this.wx = wx; const T = 10, w = 104, h = 125, t = document.createElement('canvas'); t.width = w * T; t.height = h * T; this.texS = T;
     const g = t.getContext('2d'); g.fillStyle = st.grass[1]; g.fillRect(0, 0, t.width, t.height);
     const Y = y => (62.5 - y) * T, X = x => (x + 52) * T;
     for (let i = 0; i < 20; i++) { g.fillStyle = st.grass[i % 2]; const a = 52.5 - i * 5.25; g.fillRect(X(-37), Y(a), 74 * T, 5.25 * T + 1); }
     if (st.tiers > 1) { g.globalAlpha = .07; for (let i = 0; i < 14; i++) { g.fillStyle = i % 2 ? '#fff' : '#000'; g.fillRect(X(-37 + i * 5.3), Y(52.5), 5.3 * T, 105 * T); } g.globalAlpha = 1; }
     const wear = (x, y, r, a) => { const q = g.createRadialGradient(X(x), Y(y), 0, X(x), Y(y), r * T); q.addColorStop(0, `rgba(126,104,52,${a})`); q.addColorStop(1, 'rgba(126,104,52,0)'); g.fillStyle = q; g.fillRect(X(x - r), Y(y + r), 2 * r * T, 2 * r * T); };
     const k = st.id === 'lane' ? 2 : 1; wear(0, 49, 7, .22 * k); wear(0, -49, 7, .22 * k); wear(0, 0, 5, .1 * k); wear(0, 41.5, 2, .2 * k); wear(0, -41.5, 2, .2 * k); if (k > 1) { wear(-9, 12, 9, .14); wear(12, -18, 10, .12); }
+    if (wx === 'snow') { const r = UF.rng('snow'); g.fillStyle = 'rgba(236,243,247,.42)'; g.fillRect(0, 0, t.width, t.height); for (let i = 0; i < 320; i++) { const x = r() * t.width, y = r() * t.height, q = 14 + r() * 46, d = g.createRadialGradient(x, y, 0, x, y, q); d.addColorStop(0, `rgba(246,250,253,${.12 + r() * .22})`); d.addColorStop(1, 'rgba(246,250,253,0)'); g.fillStyle = d; g.fillRect(x - q, y - q, q * 2, q * 2); } }
+    if (wx === 'rain') { g.fillStyle = 'rgba(8,30,34,.16)'; g.fillRect(0, 0, t.width, t.height); }
     const im = g.getImageData(0, 0, t.width, t.height), px = im.data;
     for (let i = 0; i < px.length; i += 4) { const n = (Math.random() - .5) * 17; px[i] += n; px[i + 1] += n * 1.1; px[i + 2] += n * .6; }
     g.putImageData(im, 0, 0); this.grass = t;
@@ -99,7 +101,7 @@ class Renderer {
     if (L.length < 2) return; c.moveTo(L[0].x, L[0].y); for (const q of L) c.lineTo(q.x, q.y); for (let i = R.length - 1; i >= 0; i--) c.lineTo(R[i].x, R[i].y); c.closePath();
   }
   lines() {
-    const c = this.c, w = .16; c.fillStyle = 'rgba(248,252,246,.9)'; c.beginPath();
+    const c = this.c, w = .16; c.fillStyle = this.wx === 'snow' ? 'rgba(24,78,190,.85)' : 'rgba(248,252,246,.9)'; c.beginPath();
     const S = (...p) => { const o = []; for (let i = 0; i < p.length - 1; i++) { const n = Math.ceil(Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]) / 12); for (let j = 0; j < n; j++) o.push([UF.lerp(p[i][0], p[i + 1][0], j / n), UF.lerp(p[i][1], p[i + 1][1], j / n)]); } o.push(p[p.length - 1]); this.strip(o, w); };
     const arc = (x, y, r, a, b, n = 40) => { const o = []; for (let i = 0; i <= n; i++) { const t = a + (b - a) * i / n; o.push([x + Math.cos(t) * r, y + Math.sin(t) * r]); } this.strip(o, w); };
     for (const s of [1, -1]) {
@@ -159,8 +161,8 @@ class Renderer {
   ball(b) {
     const c = this.c, q = this.p(b.x, b.y, b.z + .22), r = Math.max(3, .29 * q.k);
     if (b.trail) { const n = b.trail.length; for (let i = 1; i < n; i++) { const t = b.trail[i], z = this.p(t.x, t.y, t.z + .22); c.fillStyle = `rgba(255,255,255,${.22 * i / n})`; c.beginPath(); c.arc(z.x, z.y, r * (.35 + .6 * i / n), 0, 7); c.fill(); } }
-    const g = c.createRadialGradient(q.x - r * .35, q.y - r * .45, r * .1, q.x, q.y, r); g.addColorStop(0, '#ffffff'); g.addColorStop(.65, '#eceee9'); g.addColorStop(1, '#a9b2ac');
-    c.fillStyle = g; c.beginPath(); c.arc(q.x, q.y, r, 0, 7); c.fill(); c.save(); c.clip(); c.fillStyle = '#1b2321';
+    const g = c.createRadialGradient(q.x - r * .35, q.y - r * .45, r * .1, q.x, q.y, r); const sk = this.wx === 'snow' ? Renderer.BALLS.snow : Renderer.BALLS[this.ballSkin] || Renderer.BALLS.classic; g.addColorStop(0, sk[0]); g.addColorStop(.65, sk[1]); g.addColorStop(1, sk[2]);
+    c.fillStyle = g; c.beginPath(); c.arc(q.x, q.y, r, 0, 7); c.fill(); c.save(); c.clip(); c.fillStyle = sk[3];
     const R = b.rot, F = 1.618, V = Renderer.ICO || (Renderer.ICO = [[0, 1, F], [0, -1, F], [0, 1, -F], [0, -1, -F], [1, F, 0], [-1, F, 0], [1, -F, 0], [-1, -F, 0], [F, 0, 1], [-F, 0, 1], [F, 0, -1], [-F, 0, -1]].map(v => v.map(x => x / 1.902)));
     for (const v of V) { const x = R[0] * v[0] + R[1] * v[1] + R[2] * v[2], y = R[3] * v[0] + R[4] * v[1] + R[5] * v[2], z = R[6] * v[0] + R[7] * v[1] + R[8] * v[2], to = -y * this.cp + z * this.sp; if (to < .05) continue; const up = y * this.sp + z * this.cp; c.beginPath(); c.ellipse(q.x + x * r, q.y - up * r, r * .3, r * .3 * Math.max(.25, to), Math.atan2(-up, x) + 1.57, 0, 7); c.fill(); }
     c.restore(); c.strokeStyle = 'rgba(10,25,18,.55)'; c.lineWidth = Math.max(.7, r * .09); c.beginPath(); c.arc(q.x, q.y, r, 0, 7); c.stroke();
@@ -184,6 +186,16 @@ class Renderer {
     if (ty === 'fall') { const s = Math.min(1, u * 4) * (u > .8 ? (1 - u) * 5 : 1); pitch = 1.4 * s; hip = UF.lerp(.9, .25, s); L = [-.2, .5]; R = [.3, .9]; A = [1.8, .4, .5]; B = [1.6, .4, .6]; }
     if (ty === 'header') { z += Math.sin(Math.min(1, u * 1.15) * Math.PI) * .5; pitch = u < .45 ? -.35 : .5; L = [-.4, .9]; R = [-.2, .7]; A = [.6, .9, .9]; B = [.6, .9, .9]; }
     if (ty === 'throwhold' || ty === 'throw') { const s = ty === 'throw' ? UF.lerp(2.9, 1.2, u) : 2.95; A = [s, .5, .05]; B = [s, .5, .05]; pitch = ty === 'throw' ? u * .35 : -.12; }
+    if (ty === 'step') { const s = Math.sin(u * 12.5); L = [s * .7, .3 + Math.max(0, s) * .5]; R = [-s * .7, .3 + Math.max(0, -s) * .5]; A = [.2, .5, .9]; B = [.2, .5, .9]; roll = s * .16; }
+    if (ty === 'elastic') { const s = Math.sin(u * Math.PI * 2); R = [.6, .2]; L = [-.3, .5]; roll = s * .38; A = [.1, .4, 1.1]; B = [.1, .4, 1.1]; }
+    if (ty === 'nutmeg') { const s = Math.sin(u * Math.PI); R = [s * .9, .2]; L = [-.4 * s, .5]; pitch = .3; }
+    if (ty === 'rainbow') { const s = Math.sin(u * Math.PI); R = [-1.1 * s, 1.6 * s]; L = [.3 * s, .3]; pitch = .4 * s; z += s * .15; A = [.3, .4, 1.1]; B = [.3, .4, 1.1]; }
+    if (v.p.fly && run > .3 && !an) { A = [.1, .05, 1.5]; B = [.1, .05, 1.5]; roll = Math.sin(t * 5) * .25; }
+    if (ty === 'plane') { fc = -Math.PI / 2 + Math.sin(an.t * 2) * .5; roll = Math.sin(an.t * 4) * .4; A = [.1, .05, 1.5]; B = [.1, .05, 1.5]; }
+    if (ty === 'flip') { const q = (an.t % 1.9) / .75; fc = -Math.PI / 2 + .9; if (q < 1) { pitch = -q * 6.283; z += Math.sin(q * Math.PI) * 1.25; L = [.7, 1.3]; R = [.7, 1.3]; A = [1.2, .6, .2]; B = [1.2, .6, .2]; } else { A = [2.7, .2, .5]; B = [2.7, .2, .5]; } }
+    if (ty === 'robot') { const s = Math.floor(an.t * 3) % 4; fc = -Math.PI / 2 + [0, .5, 0, -.5][s]; A = [s % 2 ? 1.5 : .1, 1.5, .15]; B = [s % 2 ? .1 : 1.5, 1.5, .15]; }
+    if (ty === 'heart') { fc = -Math.PI / 2; const s = Math.sin(an.t * 5) * .06; A = [2.1 + s, 1.5, .9]; B = [2.1 + s, 1.5, .9]; }
+    if (ty === 'calm') { fc = -Math.PI / 2; const s = Math.min(1, an.t * 3); A = [.5 * s, 1.9 * s, .1]; B = [.6 * s, 1.8 * s, .1]; pitch = -.06; }
     if (ty === 'spin') { fc += u * 6.283; A = [.1, .3, 1.1]; B = [.1, .3, 1.1]; }
     if (ty === 'dive') { const s = Math.min(1, u * 4.2), dn = u > .82 ? (1 - u) / .18 : 1, hi = UF.clamp((an.z || .5) / 2.2, .15, 1); roll = an.side * 1.38 * s * dn * P.tm.dir; z += Math.sin(Math.min(1, u * 2.1) * Math.PI) * (.25 + hi * .75); hip = UF.lerp(.85, .28, s * dn); const q = 2.7 * s; A = [q, .1, .15]; B = [q, .1, .15]; L = [.1, .35]; R = [-.25, .7]; }
     if (ty === 'block') { const s = Math.sin(u * Math.PI); if ((an.z || 0) > 1.2) { A = [2.8 * s, .2, .2]; B = [2.8 * s, .2, .2]; z += s * .35; } else { hip -= .3 * s; L = [.7 * s, 1.3 * s]; R = [.4 * s, 1.2 * s]; A = [.6, .1, .7]; B = [.6, .1, .7]; } }
@@ -192,7 +204,7 @@ class Renderer {
     const cf = Math.cos(fc), sf = Math.sin(fc), ca = Math.cos(pitch), sa = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll), cp = this.cp, sp = this.sp;
     // local (forward, right, up relative to hip) -> screen
     const J = (f, r, h, body) => { let F = f, H = h; if (body) { F = f * ca + h * sa; H = -f * sa + h * ca; } const r2 = r * cr + H * sr, h2 = H * cr - r * sr, dy = F * sf - r2 * cf; return { x: b.x + (F * cf + r2 * sf) * k, y: b.y - ((Math.max(.03, h2 + hip) + z) * cp + dy * sp) * k, d: dy }; };
-    const lie = ty === 'slide' || ty === 'fall';
+    const lie = ty === 'slide' || ty === 'fall' || (ty === 'flip' && pitch);
     const leg = (s, a) => { const h = J(0, s * .11, 0, lie), kx = Math.sin(a[0]) * .43, ky = -Math.cos(a[0]) * .43, n = J(kx, s * .12, ky, lie), q = a[0] - a[1], fx = kx + Math.sin(q) * .43, fy = ky - Math.cos(q) * .43; return { h, n, f: J(fx, s * .12, fy, lie), t: J(fx + Math.cos(q) * .2, s * .13, fy + Math.sin(q) * .2 - .02, lie), d: h.d + n.d }; };
     const arm = (s, a) => { const h = J(0, s * .23, .53, 1), o = Math.sin(a[2]) * .28, ex = Math.sin(a[0]) * .28, ey = .53 - Math.cos(a[0]) * .28 * Math.cos(a[2] * .6), n = J(ex, s * (.25 + o), ey, 1), q = a[0] + a[1]; return { h, n, f: J(ex + Math.sin(q) * .27, s * (.25 + o * 1.5), ey - Math.cos(q) * .27, 1), d: h.d + n.d }; };
     const l1 = leg(-1, L), l2 = leg(1, R), a1 = arm(-1, A), a2 = arm(1, B), sL = J(0, -.2, .55, 1), sR = J(0, .2, .55, 1), hL = J(0, -.13, -.02, 1), hR = J(0, .13, -.02, 1), nk = J(0, 0, .6, 1), hd = J(.03, 0, .79, 1), hb = J(-.05, 0, .84, 1);
@@ -215,9 +227,12 @@ class Renderer {
     if (kit.pat === 'stripes') for (const i of [.12, .5, .88]) S(mid(sL, sR, i), mid(wL, wR, i), .065, kit.b);
     if (kit.pat === 'hoops') for (const i of [.15, .55, .95]) S(mid(sL, wL, i), mid(sR, wR, i), .075, kit.b);
     if (kit.pat === 'band') S(mid(sL, wL, .4), mid(sR, wR, .4), .12, kit.b);
+    if (kit.pat === 'halves') { c.fillStyle = kit.b; c.strokeStyle = kit.b; c.lineWidth = .1 * k; c.beginPath(); const m1 = mid(sL, sR, .58), m2 = mid(wL, wR, .58); c.moveTo(m1.x, m1.y); c.lineTo(sR.x, sR.y); c.lineTo(wR.x, wR.y); c.lineTo(m2.x, m2.y); c.closePath(); c.fill(); c.stroke(); }
+    if (kit.pat === 'sash') S(mid(sL, wL, .05), mid(sR, wR, .95), .13, kit.b);
+    if (kit.pat === 'pins') for (const i of [.02, .27, .5, .73, .98]) S(mid(sL, sR, i), mid(wL, wR, i), .022, kit.b);
     const lit = this.st.light === 'dusk' ? 'rgba(255,190,110,.3)' : 'rgba(255,255,255,.2)', ls = sL.x < sR.x ? [sL, wL, sR, wR] : [sR, wR, sL, wL];
     S(ls[0], ls[1], .06, lit); S(ls[2], ls[3], .1, 'rgba(0,0,0,.16)');
-    if (sf > .35 && k > 19 && !lie) { const q = mid(mid(sL, sR, .5), mid(wL, wR, .5), .42); c.fillStyle = kit.pat === 'plain' || kit.pat === 'sleeves' ? kit.b : '#fff'; c.font = `800 ${.31 * k}px "Barlow Condensed",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; if (kit.pat !== 'plain' && kit.pat !== 'sleeves') { c.lineWidth = .05 * k; c.strokeStyle = '#10201a'; c.strokeText(d.num || P.k + 1, q.x, q.y); } c.fillText(d.num || P.k + 1, q.x, q.y); }
+    if (sf > .35 && k > 19 && !lie) { const q = mid(mid(sL, sR, .5), mid(wL, wR, .5), .42); c.fillStyle = kit.pat === 'plain' || kit.pat === 'sleeves' || kit.pat === 'pins' ? kit.b : '#fff'; c.font = `800 ${.31 * k}px "Barlow Condensed",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; if (kit.pat !== 'plain' && kit.pat !== 'sleeves' && kit.pat !== 'pins') { c.lineWidth = .05 * k; c.strokeStyle = '#10201a'; c.strokeText(d.num || P.k + 1, q.x, q.y); } c.fillText(d.num || P.k + 1, q.x, q.y); }
     if (arms[0].d <= sL.d + sR.d - .02) DA(arms[0]); DA(arms[1]);
     if (P.cap) S(mid(a1.h, a1.n, .5), mid(a1.h, a1.n, .62), .16, '#ffd43a');
     // Head
@@ -227,15 +242,19 @@ class Renderer {
 
   // ── Effects
   weather(dt) {
-    if (this.st.light !== 'rain') return; const c = this.c, W = this.W, H = this.H; c.strokeStyle = 'rgba(215,232,240,.33)'; c.lineWidth = 1; c.beginPath();
+    const c = this.c, W = this.W, H = this.H; if (this.wx === 'snow') { c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); for (let i = 0; i < 90; i++) { const r = 1 + i % 4 * .7, x = (i * 137.5 + Math.sin(this.time + i) * 22 + this.time * (18 + i % 5 * 6)) % (W + 40) - 20, y = (i * 91.7 + this.time * (55 + i % 6 * 14)) % (H + 20); c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); } c.fill(); }
+    if (this.wx === 'wind') { c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = 1.5; c.beginPath(); const s = this.windDir || 1; for (let i = 0; i < 9; i++) { let x = (i * 211 + this.time * (300 + i * 31)) % (W + 400) - 200; if (s < 0) x = W - x; const y = (i * 97 + 40) % H; c.moveTo(x, y); c.quadraticCurveTo(x - 45 * s, y - 7, x - 110 * s, y + 2); } c.stroke(); }
+    if (this.wx !== 'rain') return; c.strokeStyle = 'rgba(215,232,240,.33)'; c.lineWidth = 1; c.beginPath();
     for (let i = 0; i < 80; i++) { const x = (i * 137.5 + this.time * 130) % (W + 60), y = (i * 91.7 + this.time * (900 + i % 7 * 60)) % (H + 40); c.moveTo(x, y); c.lineTo(x - 4, y - 19); } c.stroke();
   }
   confetti(cols) { if (this.reduced) return; for (let i = 0; i < 110; i++) this.bits.push({ x: Math.random() * this.W, y: -20 - Math.random() * this.H * .5, vx: (Math.random() - .5) * 60, vy: 110 + Math.random() * 130, r: Math.random() * 6, w: 5 + Math.random() * 5, c: UF.pick(cols), t: 5 }); }
-  turfBits(x, y) { for (let i = 0; i < 7; i++) this.bits.push({ g: 1, x3: x, y3: y, z: .1, vx: (Math.random() - .5) * 4, vy: (Math.random() - .5) * 4, vz: 2 + Math.random() * 2.5, w: 2.4, c: i % 2 ? '#5b4a26' : '#2c6b2c', t: .7 }); }
+  splash(x, y) { if (this.wx !== 'rain' && this.wx !== 'snow') return; for (let i = 0; i < 6; i++) this.bits.push({ g: 1, x3: x, y3: y, z: .1, vx: (Math.random() - .5) * 5, vy: (Math.random() - .5) * 5, vz: 1.5 + Math.random() * 2.5, w: 2.2, c: this.wx === 'snow' ? '#fff' : '#cfe6ee', t: .5 }); }
+  turfBits(x, y) { this.splash(x, y); for (let i = 0; i < 7; i++) this.bits.push({ g: 1, x3: x, y3: y, z: .1, vx: (Math.random() - .5) * 4, vy: (Math.random() - .5) * 4, vz: 2 + Math.random() * 2.5, w: 2.4, c: i % 2 ? '#5b4a26' : '#2c6b2c', t: .7 }); }
   particles(dt) {
     const c = this.c; this.bits = this.bits.filter(b => (b.t -= dt) > 0 && (b.g || b.y < this.H + 20));
     for (const b of this.bits) { c.fillStyle = b.c; if (b.g) { b.x3 += b.vx * dt; b.y3 += b.vy * dt; b.vz -= 9.8 * dt; b.z = Math.max(0, b.z + b.vz * dt); const q = this.p(b.x3, b.y3, b.z); c.fillRect(q.x, q.y, b.w, b.w); } else { b.x += b.vx * dt + Math.sin(b.t * 4 + b.r) * .7; b.y += b.vy * dt; b.r += dt * 5; c.save(); c.translate(b.x, b.y); c.rotate(b.r); c.fillRect(-b.w / 2, -b.w / 4 * Math.abs(Math.cos(b.r * 1.7)), b.w, b.w / 2 * Math.abs(Math.cos(b.r * 1.7)) + 1); c.restore(); } }
   }
 }
+Renderer.BALLS = { classic: ['#ffffff', '#eceee9', '#a9b2ac', '#1b2321'], flare: ['#ffe2d6', '#ff6a3d', '#b1300f', '#3a0d02'], gold: ['#fff6c9', '#ffcf3a', '#b07a08', '#5b3b00'], retro: ['#e9b987', '#a8672f', '#5d3413', '#3c1f0a'], ocean: ['#e6f7ff', '#4cb8ea', '#135a86', '#ffffff'], night: ['#6b7480', '#252b35', '#07090d', '#ffd43a'], snow: ['#ffd2a8', '#ff7a1f', '#b84500', '#3a1500'] };
 Renderer.GK1 = { a: '#f7d51d', b: '#141a17', pat: 'plain', sho: '#141a17', sock: '#f7d51d' };
 Renderer.GK2 = { a: '#6fe07a', b: '#141a17', pat: 'plain', sho: '#1f3d27', sock: '#6fe07a' };

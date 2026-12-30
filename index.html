@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ultimate Football</title>
-<meta name="claude:search" content="A playable 2D football (soccer) game. Draw a line from the ball to pass, cross or shoot in full 11 v 11 matches, with a club career, knockout tournament, challenges, training drills and penalty shootouts. Tilted green pitch with animated players, crowd and stadium sound, for touch or mouse. A swipe-to-play arcade sports game in the spirit of Soccer Superstar.">
+<meta name="claude:search" content="A playable 2D football (soccer) game. Draw a line from the ball to pass, cross or shoot in full 11 v 11 matches, with a superstar story mode, a club career with cups, contracts and awards, a knockout tournament, challenges, training drills and penalty shootouts. Tilted green pitch with animated players, crowd and stadium sound, for touch or mouse. A swipe-to-play arcade sports game in the spirit of Soccer Superstar.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#062a20">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,6 +16,7 @@
 <div id="hud">
   <div id="bug"><i id="h-chip"></i><b id="h-name">HOM</b><strong id="score">0 - 0</strong><b id="a-name">AWY</b><i id="a-chip"></i><span id="clock">0'</span></div>
   <div id="drill"></div>
+  <div id="wind" hidden><svg viewBox="0 0 24 24"><path d="M3 12h15M12 6l7 6-7 6" fill="none" stroke="currentColor" stroke-width="3"/></svg><b></b></div>
   <div id="pips"></div>
   <button id="b-pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
   <div id="call" role="status"></div>
@@ -38,8 +39,10 @@
 <script src="js/save.js"></script>
 <script src="js/career.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/comm.js"></script>
 <script src="js/render.js"></script>
 <script src="js/modes.js"></script>
+<script src="js/story.js"></script>
 <script src="js/game.js"></script>
 <script src="js/ui.js"></script>
 </body>
